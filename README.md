@@ -1,5 +1,7 @@
 # weavatrix-rust-refactor
 
+<img src="https://weavatrix.com/assets/weavatrix-mark.png" alt="Weavatrix" width="64" height="64">
+
 [![CI](https://github.com/Weavatrix/weavatrix-rust-refactor/actions/workflows/ci.yml/badge.svg)](https://github.com/Weavatrix/weavatrix-rust-refactor/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/weavatrix-rust-refactor.svg)](https://crates.io/crates/weavatrix-rust-refactor)
 [![docs.rs](https://docs.rs/weavatrix-rust-refactor/badge.svg)](https://docs.rs/weavatrix-rust-refactor)
