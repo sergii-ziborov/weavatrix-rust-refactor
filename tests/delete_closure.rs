@@ -1040,7 +1040,7 @@ fn connected_rust_referrers_go_with_their_attributes() {
 }
 
 #[test]
-fn a_call_inside_a_macro_argument_makes_the_selection_unproven() {
+fn a_call_inside_a_macro_argument_blocks_the_selection() {
     let root = fixture(
         "rust-macro-seed",
         &[
@@ -1053,13 +1053,9 @@ fn a_call_inside_a_macro_argument_makes_the_selection_unproven() {
         ],
     );
     let (answer, _) = plan_for(&root, "src/a.rs", "planned_after", "exclusive");
-    // The engine now reads a call inside a macro argument, so the graph proves the use and the
-    // answer is BLOCKED with the caller named; an engine that cannot see it says UNPROVEN.
-    // Either way nothing is planned.
-    assert!(
-        matches!(status_of(&answer), "UNPROVEN" | "BLOCKED"),
-        "{answer:?}"
-    );
+    // The engine reads a call inside a macro argument, so the graph proves the use: BLOCKED
+    // with the caller named. An engine that loses the edge would answer UNPROVEN and fail here.
+    assert_eq!(status_of(&answer), "BLOCKED", "{answer:?}");
     assert!(answer.get("plan").is_none(), "{answer:?}");
     let report = format!("{answer:?}");
     assert!(report.contains("src/a.rs"), "{report}");
@@ -1353,13 +1349,12 @@ fn a_javascript_function_passed_as_a_callback_is_not_deleted() {
         ],
     );
     let (answer, _) = plan_for(&root, "scripts/fixture-values.mjs", "double", "exclusive");
-    // The engine now reports a function named as a value as a reference, so the graph proves
-    // the use (BLOCKED); an engine that does not says UNPROVEN. Nothing is planned either way.
-    assert!(
-        matches!(status_of(&answer), "UNPROVEN" | "BLOCKED"),
-        "{answer:?}"
-    );
+    // The engine reports a function named as a value as a reference, so the graph proves the
+    // use: BLOCKED with the caller named. An engine that loses the edge would answer UNPROVEN.
+    assert_eq!(status_of(&answer), "BLOCKED", "{answer:?}");
     assert!(answer.get("plan").is_none(), "{answer:?}");
+    let report = format!("{answer:?}");
+    assert!(report.contains("scripts/fixture-values.mjs"), "{report}");
 }
 
 #[test]
@@ -1527,13 +1522,13 @@ fn plan_endpoint(
 ) -> (Value, RepositoryState) {
     let engine = open(root);
     let state = engine.state().clone();
-    let id = state
+    let endpoint = state
         .graph()
         .nodes()
         .iter()
         .find(|node| node.kind == NodeKind::Endpoint && node.label == format!("{method} {path}"))
-        .map(|node| node.id.as_str().to_owned())
         .unwrap_or_else(|| panic!("{method} {path} is missing from the graph"));
+    let id = endpoint.id.as_str().to_owned();
     let answer = RefactorSession::read_only()
         .call(
             &state,
@@ -1567,4 +1562,42 @@ fn a_route_table_entry_shared_by_two_methods_is_not_cut_for_one_of_them() {
     let report = format!("{refused:?}");
     assert!(report.contains("POST /api/items"), "{report}");
     assert_eq!(read(&root, "src/server.ts"), SHARED_ENTRY);
+}
+
+/// A table entry that starts on the line of `routes: {` would be cut with every later entry and
+/// the `routes:` key, so it is refused in both scopes instead of taking a sibling route along.
+const ENTRY_ON_THE_TABLE_LINE: &str = concat!(
+    "export function fa() {\n",
+    "  return 1;\n",
+    "}\n",
+    "\n",
+    "export function fb() {\n",
+    "  return 2;\n",
+    "}\n",
+    "\n",
+    "Bun.serve({\n",
+    "  routes: { '/fa': {\n",
+    "      GET: fa,\n",
+    "    },\n",
+    "    '/fb': fb,\n",
+    "  },\n",
+    "});\n",
+);
+
+#[test]
+fn a_route_table_entry_on_the_table_line_never_takes_a_sibling_route() {
+    for scope in ["exclusive", "connected"] {
+        let root = fixture(
+            "bun-first-entry",
+            &[PACKAGE, ("src/first.ts", ENTRY_ON_THE_TABLE_LINE)],
+        );
+        let (answer, _) = plan_endpoint(&root, "GET", "/fa", scope);
+        assert_ne!(status_of(&answer), "PLANNED", "{scope}: {answer:?}");
+        assert!(answer.get("plan").is_none(), "{scope}: {answer:?}");
+        assert_eq!(
+            read(&root, "src/first.ts"),
+            ENTRY_ON_THE_TABLE_LINE,
+            "{scope}"
+        );
+    }
 }

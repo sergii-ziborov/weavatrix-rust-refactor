@@ -108,21 +108,19 @@ impl Session {
 }
 
 fn receipts(root: &Path) -> usize {
-    fs::read_dir(root.join(".weavatrix/worktree"))
-        .map(|entries| {
-            entries
-                .flatten()
-                .filter(|entry| {
-                    let path = entry.path();
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    name.starts_with("undo-")
-                        && path
-                            .extension()
-                            .is_some_and(|extension| extension == "json")
-                })
-                .count()
-        })
-        .unwrap_or(0)
+    fs::read_dir(root.join(".weavatrix/worktree")).map_or(0, |entries| {
+        entries
+            .flatten()
+            .filter(|entry| {
+                let path = entry.path();
+                let name = entry.file_name().to_string_lossy().into_owned();
+                name.starts_with("undo-")
+                    && path
+                        .extension()
+                        .is_some_and(|extension| extension == "json")
+            })
+            .count()
+    })
 }
 
 #[test]

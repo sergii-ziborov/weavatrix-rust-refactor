@@ -315,15 +315,17 @@ fn settle(
                 .is_some_and(|node| node.kind == NodeKind::Endpoint)
         })
         .collect::<Vec<_>>();
-    if call.scope == Scope::Exclusive && !routes.is_empty() {
-        // Another route written inside the cut (a sibling method of one route-table entry)
-        // would be deleted with it, and exclusive mode keeps every other contract.
+    if !routes.is_empty() {
+        // Another route written inside the cut (a sibling method of one route-table entry, or an
+        // entry that opens on the line of `routes: {`) would be deleted with it. Connected mode
+        // adds direct referrers only, never a route it merely shares a statement with, so both
+        // scopes refuse and every other contract stays intact.
         return Settled::Answer(blocked(
             call.walk.graph,
             call.scope,
             call.label,
-            "another route is registered inside the statement this deletion cuts; exclusive \
-             mode refuses so other contracts stay intact. Nothing was planned.",
+            "another route is registered inside the statement this deletion cuts; the plan \
+             would delete it too, so it is refused. Nothing was planned.",
             &route_outsiders(call.walk.graph, &routes),
         ));
     }

@@ -15,7 +15,8 @@
 //! is tokenized again. Offsets, lines, comments and every other token stay where they were, and
 //! no literal can hide code any more.
 
-use std::cell::{Cell, RefCell};
+#[cfg(test)]
+use std::cell::Cell;
 use std::rc::Rc;
 use std::str::FromStr;
 use weavatrix_parse::{Language, Token, TokenKind, tokenize};
@@ -34,10 +35,19 @@ type Literals = Option<Rc<[(usize, usize)]>>;
 /// How many files' literals each thread remembers.
 const REMEMBERED: usize = 4;
 
-thread_local! {
-    static LITERALS: RefCell<Vec<(String, Literals)>> = const { RefCell::new(Vec::new()) };
-    static LEXES: Cell<usize> = const { Cell::new(0) };
+// Both initializers are already `const`; clippy 1.97 still asks for it (a false positive), and
+// an `allow` cannot sit on the macro call itself, so the cells live in a module that carries it.
+#[allow(clippy::missing_const_for_thread_local)]
+mod cells {
+    use super::Literals;
+    use std::cell::{Cell, RefCell};
+
+    thread_local! {
+        pub(super) static LITERALS: RefCell<Vec<(String, Literals)>> = const { RefCell::new(Vec::new()) };
+        pub(super) static LEXES: Cell<usize> = const { Cell::new(0) };
+    }
 }
+use cells::{LEXES, LITERALS};
 
 /// The tokens of `source` in `language`, a Rust file's misread literals corrected.
 pub(super) fn lexed(source: &str, language: Language) -> Lexed {

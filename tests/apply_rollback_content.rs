@@ -179,10 +179,7 @@ fn a_byte_identical_replace_is_rolled_back_by_content_and_older_applies_stay_rea
     let nothing = rollback(&root);
     assert_eq!(status(&nothing), "NO_CHANGE", "{nothing:?}");
     assert!(
-        fs::read_dir(root.join(".weavatrix/refactor-ledger"))
-            .map(Iterator::count)
-            .unwrap_or(0)
-            == 0,
+        fs::read_dir(root.join(".weavatrix/refactor-ledger")).map_or(0, Iterator::count) == 0,
         "every ledger is dropped with its receipt"
     );
 }

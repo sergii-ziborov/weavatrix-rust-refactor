@@ -453,7 +453,7 @@ fn a_callee_used_as_a_value_in_a_static_or_a_macro_rules_body_is_kept() {
 }
 
 #[test]
-fn a_rust_selection_imported_under_an_alias_is_unproven() {
+fn a_rust_selection_imported_under_an_alias_is_blocked() {
     let root = fixture(
         "rs-use-alias",
         &[
@@ -467,13 +467,12 @@ fn a_rust_selection_imported_under_an_alias_is_unproven() {
         ],
     );
     let (answer, _) = plan_for(&root, "src/a.rs", "seed", "exclusive");
-    // The engine now resolves the alias to its target, so the graph proves the caller (BLOCKED);
-    // an engine that does not says UNPROVEN. Nothing is planned either way.
-    assert!(
-        matches!(status(&answer), "UNPROVEN" | "BLOCKED"),
-        "{answer:?}"
-    );
+    // The engine resolves the alias to its target, so the graph proves the caller: BLOCKED with
+    // `src/b.rs` named. An engine that loses the edge would answer UNPROVEN.
+    assert_eq!(status(&answer), "BLOCKED", "{answer:?}");
     assert!(answer.get("plan").is_none(), "{answer:?}");
+    let report = format!("{answer:?}");
+    assert!(report.contains("src/b.rs"), "{report}");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -552,7 +551,7 @@ fn a_callee_used_in_a_template_literal_elsewhere_is_kept_with_its_import() {
 }
 
 #[test]
-fn a_commonjs_export_list_makes_the_selection_unproven() {
+fn a_commonjs_export_list_blocks_the_selection() {
     let root = fixture(
         "js-cjs",
         &[
@@ -564,13 +563,12 @@ fn a_commonjs_export_list_makes_the_selection_unproven() {
         ],
     );
     let (answer, _) = plan_for(&root, "src/a.js", "double", "exclusive");
-    // The engine now reads the export list as a module-level reference (BLOCKED); an engine
-    // that does not says UNPROVEN. Nothing is planned either way.
-    assert!(
-        matches!(status(&answer), "UNPROVEN" | "BLOCKED"),
-        "{answer:?}"
-    );
+    // The engine reads the export list as a module-level reference: BLOCKED with the file
+    // named. An engine that loses the edge would answer UNPROVEN.
+    assert_eq!(status(&answer), "BLOCKED", "{answer:?}");
     assert!(answer.get("plan").is_none(), "{answer:?}");
+    let report = format!("{answer:?}");
+    assert!(report.contains("src/a.js"), "{report}");
 }
 
 const ROUTES: &str = concat!(

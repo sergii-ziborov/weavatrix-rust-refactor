@@ -743,7 +743,9 @@ fn a_self_call_the_trait_group_and_the_method_both_prove_is_edited_once() {
     assert_eq!(status(&answer), "PREVIEW_OK", "{answer:?}");
     assert_eq!(
         read(&root, "src/a.rs"),
-        source.replace("fn area", "fn surface").replace("self.area()", "self.surface()")
+        source
+            .replace("fn area", "fn surface")
+            .replace("self.area()", "self.surface()")
     );
 }
 

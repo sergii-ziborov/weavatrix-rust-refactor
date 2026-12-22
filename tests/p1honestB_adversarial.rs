@@ -345,7 +345,7 @@ fn delete_closure_an_exclusive_file_delete_package_json_names_is_unproven() {
 }
 
 #[test]
-fn delete_closure_a_function_only_an_example_calls_is_unproven() {
+fn delete_closure_a_function_only_an_example_calls_is_blocked() {
     let root = repository(
         "closure-example",
         &[
@@ -365,13 +365,12 @@ fn delete_closure_a_function_only_an_example_calls_is_unproven() {
         "delete_closure",
         &json!({"symbol": "helper", "scope": "exclusive"}),
     );
-    // The engine now resolves the call from the example, so the graph proves the use (BLOCKED);
-    // an engine that does not says UNPROVEN. Nothing is planned either way.
-    assert!(
-        matches!(text(&answer, "status"), "UNPROVEN" | "BLOCKED"),
-        "{answer:?}"
-    );
+    // The engine resolves the call from the example, so the graph proves the use: BLOCKED with
+    // the example named. An engine that loses the edge would answer UNPROVEN.
+    assert_eq!(text(&answer, "status"), "BLOCKED", "{answer:?}");
     assert!(answer.get("plan").is_none(), "{answer:?}");
+    let report = format!("{answer:?}");
+    assert!(report.contains("examples/demo.rs"), "{report}");
 }
 
 #[test]
