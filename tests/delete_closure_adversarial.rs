@@ -467,7 +467,12 @@ fn a_rust_selection_imported_under_an_alias_is_unproven() {
         ],
     );
     let (answer, _) = plan_for(&root, "src/a.rs", "seed", "exclusive");
-    assert_eq!(status(&answer), "UNPROVEN", "{answer:?}");
+    // The engine now resolves the alias to its target, so the graph proves the caller (BLOCKED);
+    // an engine that does not says UNPROVEN. Nothing is planned either way.
+    assert!(
+        matches!(status(&answer), "UNPROVEN" | "BLOCKED"),
+        "{answer:?}"
+    );
     assert!(answer.get("plan").is_none(), "{answer:?}");
 }
 
@@ -559,7 +564,13 @@ fn a_commonjs_export_list_makes_the_selection_unproven() {
         ],
     );
     let (answer, _) = plan_for(&root, "src/a.js", "double", "exclusive");
-    assert_eq!(status(&answer), "UNPROVEN", "{answer:?}");
+    // The engine now reads the export list as a module-level reference (BLOCKED); an engine
+    // that does not says UNPROVEN. Nothing is planned either way.
+    assert!(
+        matches!(status(&answer), "UNPROVEN" | "BLOCKED"),
+        "{answer:?}"
+    );
+    assert!(answer.get("plan").is_none(), "{answer:?}");
 }
 
 const ROUTES: &str = concat!(

@@ -646,9 +646,10 @@ fn a_trait_method_is_never_renamed_on_one_side() {
 
 /// A trait method renamed whole — the trait's declaration and every implementation in one batch,
 /// as the one-sided refusal recommends — takes its `.area()` calls with it: every `fn area` such
-/// a call could reach is renamed in the batch. Each call is matched by the name (`LEXICAL_EXACT`).
-/// A call through a path the backend does not resolve, a standard method's name, or a batch
-/// that leaves one implementation out stays refused.
+/// a call could reach is renamed in the batch. Each call is matched by the name (`LEXICAL_EXACT`),
+/// and so is a call through the trait's path (`Shape::area(c)`), which the engine links to the
+/// method. A standard method's name, or a batch that leaves one implementation out, stays
+/// refused.
 #[test]
 fn a_trait_method_renamed_whole_takes_its_calls_with_it() {
     let source = "pub trait Shape {\n    fn area(&self) -> f64;\n}\n\npub struct Circle;\n\nimpl Shape for Circle {\n    fn area(&self) -> f64 {\n        1.0\n    }\n}\n\npub struct Square;\n\nimpl Shape for Square {\n    fn area(&self) -> f64 {\n        4.0\n    }\n}\n";
@@ -678,7 +679,9 @@ fn a_trait_method_renamed_whole_takes_its_calls_with_it() {
     }
     let partial = preview("trait-part-calls", &files, &whole[..2], true);
     assert_eq!(status(&partial), "BLOCKED", "{partial:?}");
-    let pathed = preview(
+    // The engine now links `Shape::area(c)` to the trait method, so the path call is one more
+    // name-matched site of the same batch: renamed with its trait, and listed as unproven.
+    let (pathed_root, pathed) = run(
         "trait-path-calls",
         &[
             ("src/lib.rs", "pub mod a;\npub mod b;\n"),
@@ -690,8 +693,22 @@ fn a_trait_method_renamed_whole_takes_its_calls_with_it() {
         ],
         &whole,
         true,
+        true,
     );
-    assert_eq!(status(&pathed), "BLOCKED", "{pathed:?}");
+    assert_eq!(status(&pathed), "PREVIEW_OK", "{pathed:?}");
+    assert_eq!(
+        pathed.get("completeness").and_then(Value::as_str),
+        Some("PARTIAL"),
+        "{pathed:?}"
+    );
+    assert_eq!(
+        read(&pathed_root, "src/b.rs"),
+        "use crate::a::{Circle, Shape};\n\npub fn total(c: &Circle) -> f64 {\n    c.surface() + Shape::surface(c)\n}\n"
+    );
+    assert_eq!(
+        read(&pathed_root, "src/a.rs"),
+        source.replace("fn area", "fn surface")
+    );
     let standard = preview(
         "trait-standard-calls",
         &[

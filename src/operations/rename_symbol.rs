@@ -1014,6 +1014,12 @@ fn prove_by_scope(
         for offset in rename_checks::namespace_members(path, source, namespace, name) {
             proven.add(path.clone(), offset, Role::Path, parsed);
         }
+        // The graph binds `ns.name` to the module wherever it is written, even in a function
+        // whose parameter is also called `ns`. Without the syntax's proof the member is left
+        // to the repository net and listed, as it was before the engine linked it.
+        for offset in rename_checks::namespace_members_unproven(path, source, namespace, name) {
+            proven.drop_reference(path, offset);
+        }
     }
     for (path, namespace) in &imported.shadowed {
         let Some(source) = sources.get(path) else {

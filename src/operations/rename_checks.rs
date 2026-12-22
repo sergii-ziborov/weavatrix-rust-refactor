@@ -633,6 +633,28 @@ pub(super) fn namespace_members(
     namespace: &str,
     name: &str,
 ) -> Vec<usize> {
+    let (proven, members) = scan_namespace(path, source, namespace, name);
+    if proven { members } else { Vec::new() }
+}
+
+/// The `namespace.name` members of a script namespace the file also uses as something else (a
+/// parameter, a local, a reassignment). The engine's graph may bind such a member to the
+/// imported module, but the other binding could be the one read there, so nothing proves it.
+pub(super) fn namespace_members_unproven(
+    path: &str,
+    source: &str,
+    namespace: &str,
+    name: &str,
+) -> Vec<usize> {
+    if is_python(path) {
+        return Vec::new();
+    }
+    let (proven, members) = scan_namespace(path, source, namespace, name);
+    if proven { Vec::new() } else { members }
+}
+
+/// Whether the namespace is used only as a namespace, and every `namespace.name` member.
+fn scan_namespace(path: &str, source: &str, namespace: &str, name: &str) -> (bool, Vec<usize>) {
     let code = crate::lexical::code_only(path, source);
     let statements = if is_python(path) {
         weavatrix_parse::extract_path(path, source)
@@ -662,10 +684,7 @@ pub(super) fn namespace_members(
                         .iter()
                         .any(|(start, end)| (*start..*end).contains(&occurrence.start))
             });
-    if !only_a_namespace {
-        return Vec::new();
-    }
-    occurrences(path, source, name)
+    let members = occurrences(path, source, name)
         .into_iter()
         .filter(|occurrence| occurrence.context.is_code())
         .filter(|occurrence| {
@@ -680,7 +699,8 @@ pub(super) fn namespace_members(
                     .ends_with('.')
         })
         .map(|occurrence| occurrence.start)
-        .collect()
+        .collect();
+    (only_a_namespace, members)
 }
 
 /// Unqualified references in script files whose own binding of the name is not renamed with

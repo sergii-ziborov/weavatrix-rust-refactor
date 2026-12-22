@@ -565,7 +565,9 @@ fn rename_with_a_commonjs_consumer_lists_every_unproven_occurrence() {
         .any(|edit| {
             edit.get("startLine").and_then(Value::as_u64) == Some(4)
                 && text(&edit, "after") == "compute: calculate"
-                && text(&edit, "provenance") == "EXTRACTED"
+                // The engine now binds the shorthand to the function in its own scope, so the
+                // edit is RESOLVED; a parser-placed edit would be EXTRACTED. Both are backed.
+                && matches!(text(&edit, "provenance"), "RESOLVED" | "EXTRACTED")
         });
     assert!(expanded, "{answer:?}");
     assert!(

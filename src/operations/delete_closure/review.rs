@@ -93,6 +93,11 @@ impl Names {
     }
 }
 
+/// A JavaScript or TypeScript file.
+pub(super) fn is_script_file(path: &str) -> bool {
+    family(path) == Some("javascript")
+}
+
 /// The language family whose code can name a declaration of `path` without a binding, or
 /// `None` when that is not known (HTML, templates, configuration).
 fn family(path: &str) -> Option<&'static str> {

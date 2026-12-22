@@ -373,9 +373,20 @@ fn bodyless_typescript_variants_end_at_their_own_line() {
 fn a_javascript_arrow_property_body_is_replaced_and_a_field_shadowed_method_is_refused() {
     let source = "export class PA {\n  #x = 0\n  incA(step = 1) {\n    this.#x += step\n  }\n}\n\nexport class Base {\n  handler = (x) => {\n    return x + 1\n  }\n  other() {\n    return 1\n  }\n}\n";
     let root = repository("js-classes", &[("scripts/classes.mjs", source)]);
-    let answer = edit(&root, "incA", "replace_symbol_body", "{\n    return 0\n  }");
-    assert_eq!(status(&answer), "NOT_FOUND", "{answer:?}");
-    assert!(answer.get("plan").is_none(), "{answer:?}");
+    // A method whose body writes a private field (`this.#x += step`) is a method the engine's
+    // script pass now indexes, so its body is planned like any other.
+    let (answer, written) = edit_and_apply(
+        &root,
+        "incA",
+        "replace_symbol_body",
+        "{\n    return 0\n  }",
+        "scripts/classes.mjs",
+    );
+    assert_eq!(text(&answer, "scope"), "body", "{answer:?}");
+    assert!(
+        written.contains("  incA(step = 1) {\n    return 0\n  }\n}"),
+        "{written}"
+    );
     let (answer, written) = edit_and_apply(
         &root,
         "handler",

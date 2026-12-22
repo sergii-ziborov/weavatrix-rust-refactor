@@ -365,7 +365,13 @@ fn delete_closure_a_function_only_an_example_calls_is_unproven() {
         "delete_closure",
         &json!({"symbol": "helper", "scope": "exclusive"}),
     );
-    assert_eq!(text(&answer, "status"), "UNPROVEN", "{answer:?}");
+    // The engine now resolves the call from the example, so the graph proves the use (BLOCKED);
+    // an engine that does not says UNPROVEN. Nothing is planned either way.
+    assert!(
+        matches!(text(&answer, "status"), "UNPROVEN" | "BLOCKED"),
+        "{answer:?}"
+    );
+    assert!(answer.get("plan").is_none(), "{answer:?}");
 }
 
 #[test]

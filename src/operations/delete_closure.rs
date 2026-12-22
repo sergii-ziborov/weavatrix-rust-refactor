@@ -474,7 +474,9 @@ fn measure(call: &Call<'_>, closure: &Closure, sources: &mut Sources) -> Result<
         };
         let text = loaded(call, sources, &span.file).map_err(Settled::Answer)?;
         if node.kind == NodeKind::Endpoint {
-            let cut = if span.start == span.end {
+            // A script route is the whole registration statement whatever the extractor marked:
+            // older engines gave a point on its line, newer ones the span of the `get` token.
+            let cut = if span.start == span.end || review::is_script_file(&span.file) {
                 extent::statement(text, span)
             } else {
                 extent::site(text, span)
@@ -583,7 +585,7 @@ fn grow(
                         continue;
                     }
                     kept.entry(target)
-                        .or_insert_with(|| Keep::because("used outside the closure"));
+                        .or_insert_with(|| Keep::because(used_outside(&uses)));
                     continue;
                 }
                 if closure.set.len() >= MAX_CLOSURE {
@@ -602,6 +604,19 @@ fn grow(
         if !grew {
             return Ok(());
         }
+    }
+}
+
+/// Why a callee stays: something the plan does not delete still uses it, named by its first
+/// site.
+fn used_outside(uses: &Verdict) -> String {
+    match uses.blocking.first() {
+        Some(Outsider {
+            file: Some(file),
+            line: Some(line),
+            ..
+        }) => format!("used outside the closure ({file}:{line})"),
+        _ => "used outside the closure".to_owned(),
     }
 }
 

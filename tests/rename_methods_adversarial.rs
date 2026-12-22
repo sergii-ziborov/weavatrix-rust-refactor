@@ -552,7 +552,7 @@ fn a_typescript_interface_of_the_same_method_blocks_the_rename() {
 /// Namespace imports: of the declaring module and of a barrel that star-re-exports it, members are
 /// renamed (a call and a bare reference). A file where the namespace's name is also a parameter,
 /// one where a `for (const pack of ..)` rebinds it, and a namespace of another module that declares
-/// its own `packRecords` are not edited, and their sites are listed.
+/// its own `packRecords` are not edited, and the sites that could still be this symbol are listed.
 #[test]
 fn namespace_import_members_follow_the_module_and_stop_where_rebound() {
     let direct = "import * as pack from './pack.mjs'\n\nexport const viaNamespace = pack.packRecords(1)\nexport const ref = pack.packRecords\n";
@@ -597,7 +597,9 @@ fn namespace_import_members_follow_the_module_and_stop_where_rebound() {
     assert_eq!(read(&root, "src/d.mjs"), foreign);
     assert_eq!(read(&root, "src/e.mjs"), rebound);
     let sites = listed(&answer);
-    for (file, line) in [("src/c.mjs", 6), ("src/d.mjs", 3), ("src/e.mjs", 8)] {
+    // `other.packRecords(4)` is no longer listed: the engine binds it to the other module's own
+    // function, so it is known not to be this symbol and is neither edited nor unproven.
+    for (file, line) in [("src/c.mjs", 6), ("src/e.mjs", 8)] {
         assert!(
             sites.iter().any(|(at, row, _)| at == file && *row == line),
             "{file}:{line} is not listed: {sites:?}"
