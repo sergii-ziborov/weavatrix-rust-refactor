@@ -1352,8 +1352,24 @@ pub(super) fn build_plan(operation: &str, renames: &[Rename]) -> Value {
     let mut builder = PlanBuilder::new(operation);
     for (path, (hash, mut sites)) in by_file {
         sites.sort_by_key(|(site, ..)| *site);
+        // Two renames of one batch may prove the same site (a trait's calls are attributed to
+        // its first rename, while a `self.name()` call is also the implementing method's own
+        // edge). One site written twice is rejected by the edit gate, so it is written once,
+        // under the strongest proof either rename had for it.
+        let mut distinct: Vec<(Site, &str, String, Provenance)> = Vec::with_capacity(sites.len());
+        for entry in sites {
+            if let Some(last) = distinct.last_mut()
+                && last.0 == entry.0
+                && last.1 == entry.1
+                && last.2 == entry.2
+            {
+                last.3 = last.3.max(entry.3);
+                continue;
+            }
+            distinct.push(entry);
+        }
         builder = builder.file(path, hash);
-        for (site, before, after, provenance) in sites {
+        for (site, before, after, provenance) in distinct {
             builder = builder.edit(
                 site.line,
                 site.start,

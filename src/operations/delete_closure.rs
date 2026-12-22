@@ -304,7 +304,30 @@ fn settle(
     if let Some(settled) = overreach(call, &closure, &measured.declared, &sources) {
         return settled;
     }
-    for index in contained(call.walk, &closure, kept, &measured.members, &sources) {
+    let nested = contained(call.walk, &closure, kept, &measured.members, &sources);
+    let routes = nested
+        .iter()
+        .copied()
+        .filter(|index| {
+            call.walk
+                .graph
+                .node_at(*index)
+                .is_some_and(|node| node.kind == NodeKind::Endpoint)
+        })
+        .collect::<Vec<_>>();
+    if call.scope == Scope::Exclusive && !routes.is_empty() {
+        // Another route written inside the cut (a sibling method of one route-table entry)
+        // would be deleted with it, and exclusive mode keeps every other contract.
+        return Settled::Answer(blocked(
+            call.walk.graph,
+            call.scope,
+            call.label,
+            "another route is registered inside the statement this deletion cuts; exclusive \
+             mode refuses so other contracts stay intact. Nothing was planned.",
+            &route_outsiders(call.walk.graph, &routes),
+        ));
+    }
+    for index in nested {
         closure.insert(index, "contained");
     }
     let mut cuts = measured.members;
@@ -901,12 +924,24 @@ fn route_statement(text: &str, start: u32) -> String {
 }
 
 fn paren_debt(line: &str) -> i32 {
+    nesting_debt(line, false)
+}
+
+/// Like [`paren_debt`], counting `{}` and `[]` too: a route-table entry
+/// (`'/x': {\n  GET: handler,\n},`) opens a brace, not a parenthesis.
+fn bracket_debt(line: &str) -> i32 {
+    nesting_debt(line, true)
+}
+
+fn nesting_debt(line: &str, brackets: bool) -> i32 {
     let mut debt = 0_i32;
     let mut chars = line.chars().peekable();
     while let Some(character) = chars.next() {
         match character {
             '(' => debt += 1,
             ')' => debt -= 1,
+            '{' | '[' if brackets => debt += 1,
+            '}' | ']' if brackets => debt -= 1,
             '/' if chars.peek() == Some(&'/') => break,
             '/' if chars.peek() == Some(&'*') => {
                 chars.next();

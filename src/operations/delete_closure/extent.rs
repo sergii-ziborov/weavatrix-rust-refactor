@@ -13,7 +13,7 @@
 //! lines its open parenthesis continues onto — so `app.get("/x",\n  handler);` does not leave
 //! `  handler);` behind.
 
-use super::{nth_line, paren_debt};
+use super::{bracket_debt, nth_line, paren_debt};
 use crate::coordinates::{slice_between, utf16_offset};
 use crate::declaration::{DeclarationRange, body_range, locate, range_from, removal_span};
 use std::collections::BTreeMap;
@@ -423,13 +423,19 @@ pub(super) fn statement(text: &str, span: &SourceSpan) -> Option<Cut> {
     if nth_line(text, first)?.trim().is_empty() {
         return None;
     }
+    // A script route-table entry or inline callback opens braces as well as parentheses.
+    let script = super::review::is_script_file(&span.file);
     let mut debt = 0_i32;
     let mut last = first;
     for line_no in first..first.saturating_add(MAX_STATEMENT_LINES) {
         let Some(line) = nth_line(text, line_no) else {
             break;
         };
-        debt += paren_debt(line);
+        debt += if script {
+            bracket_debt(line)
+        } else {
+            paren_debt(line)
+        };
         last = line_no;
         if debt <= 0 {
             break;

@@ -1480,3 +1480,91 @@ fn apply(
     assert_eq!(status_of(&applied), "APPLIED", "{applied:?}");
     fs::read_to_string(root.join("src/service.js")).expect("file")
 }
+
+const ROUTE_TABLE: &str = concat!(
+    "export function listItems() {\n",
+    "  return [];\n",
+    "}\n",
+    "\n",
+    "export function pingIt() {\n",
+    "  return 'pong';\n",
+    "}\n",
+    "\n",
+    "Bun.serve({\n",
+    "  routes: {\n",
+    "    '/api/items': {\n",
+    "      GET: listItems,\n",
+    "    },\n",
+    "    '/api/ping': pingIt,\n",
+    "  },\n",
+    "});\n",
+);
+
+const SHARED_ENTRY: &str = concat!(
+    "export function listItems() {\n",
+    "  return [];\n",
+    "}\n",
+    "\n",
+    "export function addItem() {\n",
+    "  return {};\n",
+    "}\n",
+    "\n",
+    "Bun.serve({\n",
+    "  routes: {\n",
+    "    '/api/items': {\n",
+    "      GET: listItems,\n",
+    "      POST: addItem,\n",
+    "    },\n",
+    "  },\n",
+    "});\n",
+);
+
+fn plan_endpoint(
+    root: &std::path::Path,
+    method: &str,
+    path: &str,
+    scope: &str,
+) -> (Value, RepositoryState) {
+    let engine = open(root);
+    let state = engine.state().clone();
+    let id = state
+        .graph()
+        .nodes()
+        .iter()
+        .find(|node| node.kind == NodeKind::Endpoint && node.label == format!("{method} {path}"))
+        .map(|node| node.id.as_str().to_owned())
+        .unwrap_or_else(|| panic!("{method} {path} is missing from the graph"));
+    let answer = RefactorSession::read_only()
+        .call(
+            &state,
+            "delete_closure",
+            &json!({"symbol": id, "scope": scope}),
+        )
+        .expect("declared tool");
+    (answer, state)
+}
+
+#[test]
+fn a_multiline_route_table_entry_goes_whole_and_leaves_the_next_route() {
+    let root = fixture("bun-entry", &[PACKAGE, ("src/server.ts", ROUTE_TABLE)]);
+    let (planned, state) = plan_endpoint(&root, "GET", "/api/items", "exclusive");
+    assert_eq!(status_of(&planned), "PLANNED", "{planned:?}");
+    apply_plan(&state, &planned);
+    let source = read(&root, "src/server.ts");
+    assert_eq!(
+        source,
+        "export function pingIt() {\n  return 'pong';\n}\n\nBun.serve({\n  routes: {\n    '/api/ping': pingIt,\n  },\n});\n",
+        "{source}"
+    );
+}
+
+#[test]
+fn a_route_table_entry_shared_by_two_methods_is_not_cut_for_one_of_them() {
+    let root = fixture("bun-shared", &[PACKAGE, ("src/server.ts", SHARED_ENTRY)]);
+    let (refused, _) = plan_endpoint(&root, "GET", "/api/items", "exclusive");
+    assert_eq!(status_of(&refused), "BLOCKED", "{refused:?}");
+    assert!(refused.get("plan").is_none(), "{refused:?}");
+    let report = format!("{refused:?}");
+    assert!(report.contains("POST /api/items"), "{report}");
+    assert_eq!(read(&root, "src/server.ts"), SHARED_ENTRY);
+}

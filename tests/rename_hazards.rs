@@ -727,6 +727,26 @@ fn a_trait_method_renamed_whole_takes_its_calls_with_it() {
     assert_eq!(status(&standard), "BLOCKED", "{standard:?}");
 }
 
+/// A `self.area()` call in an inherent impl is both the implementing method's own call edge and
+/// one of the trait's calls attributed to the batch's first rename. It is written once, not
+/// twice: the edit gate rejects a site written twice, which blocked the whole preview.
+#[test]
+fn a_self_call_the_trait_group_and_the_method_both_prove_is_edited_once() {
+    let source = "pub trait Shape {\n    fn area(&self) -> f64;\n}\n\npub struct Circle;\n\nimpl Shape for Circle {\n    fn area(&self) -> f64 {\n        1.0\n    }\n}\n\npub struct Square;\n\nimpl Shape for Square {\n    fn area(&self) -> f64 {\n        4.0\n    }\n}\n\nimpl Circle {\n    pub fn show(&self) -> String {\n        self.area().to_string()\n    }\n}\n";
+    let files = [("src/lib.rs", "pub mod a;\n"), ("src/a.rs", source)];
+    let whole = [
+        ("area", "src/a.rs", Some(2), "surface"),
+        ("area", "src/a.rs", Some(8), "surface"),
+        ("area", "src/a.rs", Some(16), "surface"),
+    ];
+    let (root, answer) = run("trait-self-call", &files, &whole, true, true);
+    assert_eq!(status(&answer), "PREVIEW_OK", "{answer:?}");
+    assert_eq!(
+        read(&root, "src/a.rs"),
+        source.replace("fn area", "fn surface").replace("self.area()", "self.surface()")
+    );
+}
+
 /// An implementation of a trait from outside the repository can never be renamed: there is no
 /// declaration to rename with it.
 #[test]
